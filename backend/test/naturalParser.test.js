@@ -180,18 +180,89 @@ test('a bare number is never read as a form', () => {
   );
 });
 
+test('bare numbers listed after a form are forms too', () => {
+  const labels = (text) => findForms(text).map((form) => form.number);
+  for (const written of [
+    "Бажаю здоров'я, будь ласка форму 5 та 12",
+    'форму 5 та 12 на Іванов Іван Іванович', 'ф5, 12 Іванов Іван Іванович', 'форми №5 і №12:',
+    'ф5 та 12 молодший сержант Іванов Іван', 'ф5 та 12 мол. сержант ІВАНОВ Іван', 'ф5+12 для суду',
+    'ф5 та 12. Дякую', '(ф5, 12)', 'форма 5 та 12\nІванов Іван Іванович', 'ф5 та 12 - Іванов Іван',
+  ]) {
+    assert.deepEqual(labels(written), ['5', '12'], written);
+  }
+  assert.deepEqual(labels('форми 5, 6 та 12'), ['5', '6', '12']);
+  assert.deepEqual(labels('ф5 та 12, ф6 і 7 на Іванов Іван Іванович'), ['5', '12', '6', '7']);
+});
+
+test('a number after a form that counts something else is not a form', () => {
+  for (const written of [
+    'ф5 та 2 солдати', 'ф5, 3 рота', 'ф5, 3 БОП', 'ф5, 2 шт', 'ф5, 2 та 3 роти', 'ф5, 12.03.2026',
+    'ф5 та 12:30', 'ф5, 12 грудня', 'ф5, 1. Іванов Іван Іванович', 'ф5, 2) Іванов Іван Іванович',
+    'ф5, 123124', 'ф5,\n2. Іванов Іван Іванович',
+  ]) {
+    assert.deepEqual(findForms(written).map((form) => form.number), ['5'], written);
+  }
+  assert.deepEqual(findForms('1) ф5, 2) ф6').map((form) => form.number), ['5', '6']);
+});
+
+test('a listed number stays with the person its list was written for', () => {
+  assert.deepEqual(shape('Іванов Іван Іванович форму 5 та 12, Петренко Петро Петрович ф6'), [
+    { person: 'Іванов Іван Іванович', forms: ['Форма 5', 'Форма 12'] },
+    { person: 'Петренко Петро Петрович', forms: ['Форма 6'] },
+  ]);
+  assert.deepEqual(shape("Бажаю здоров'я, будь ласка форму 5 та 12 на:\nІванов Іван Іванович\nПетренко Петро Петрович"), [
+    { person: 'Іванов Іван Іванович', forms: ['Форма 5', 'Форма 12'] },
+    { person: 'Петренко Петро Петрович', forms: ['Форма 5', 'Форма 12'] },
+  ]);
+});
+
+test('"довідка на в/сл" is the named certificate', () => {
+  const vk = 'Довідка щодо військовослужбовця';
+  for (const written of ["Бажаю здоров'я, довідка на в/сл", 'довідку на в/сл.', 'довідки на в/с:', 'довідка щодо в/сл', 'Довідка в/сл']) {
+    assert.deepEqual(findForms(written).map((form) => form.label), [vk], written);
+  }
+  for (const written of [
+    "Бажаю здоров'я, довідка на в/сл\nІванов Іван Іванович",
+    'довідка на в/сл солдата Іванова Івана Івановича',
+    'довідка на в/сл. Іванов Іван Іванович',
+    'Довідка в/сл\nІванов Іван Іванович',
+  ]) {
+    assert.deepEqual(shape(written).map((request) => request.forms), [[vk]], written);
+  }
+  assert.deepEqual(shape('ф5 та довідка на в/сл Іванов Іван Іванович')[0].forms, ['Форма 5', vk]);
+  assert.deepEqual(shape('довідка на в/сл Іванов Іван Іванович, ф5 на Петренко Петро Петрович'), [
+    { person: 'Іванов Іван Іванович', forms: [vk] },
+    { person: 'Петренко Петро Петрович', forms: ['Форма 5'] },
+  ]);
+});
+
+test('"на в/сл" that only introduces the person adds no certificate', () => {
+  for (const written of [
+    'довідка ф5 на в/сл Іванов Іван Іванович',
+    'довідка на в/сл Іванова Івана Івановича ф5',
+    'довідка на в/сл ф5 Іванов Іван Іванович',
+    'довідка в/сл Іванова Івана Івановича ф5',
+  ]) {
+    assert.deepEqual(shape(written).map((request) => request.forms), [['Форма 5']], written);
+  }
+});
+
 // --------------------------------------------------------------------------
 // Form spellings and name shapes.
 // --------------------------------------------------------------------------
 
 test('the many ways a numbered form gets written all normalize to one label', () => {
-  for (const written of ['ф5', 'Ф5', 'ф 5', 'ф-5', 'ф.5', 'ф№5', 'форма 5', 'форми 5', 'довідка ф5', 'ф05']) {
+  for (const written of ['ф5', 'Ф5', 'ф 5', 'ф-5', 'ф.5', 'ф№5', 'форма 5', 'форми 5', 'форма5', 'довідка ф5', 'ф05']) {
     assert.deepEqual(
       findForms(written).map((form) => form.label),
       ['Форма 5'],
       written
     );
   }
+});
+
+test('a two-digit form written without a space keeps both digits', () => {
+  assert.deepEqual(findForms('форма12').map((form) => form.label), ['Форма 12']);
 });
 
 test('a form is only a form when the number carries its prefix', () => {

@@ -107,10 +107,20 @@ export const DEFAULT_FORM_ALIASES = [
     // in OpenProject -- the option there is "Довідка щодо військовослужбовця".
     label: 'Довідка щодо військовослужбовця',
     // "Довідка в/с (замість ВК)", "довідка замість ВК", bare "замість ВК", and
-    // the official name. "щодо" is required in front of "військовослужбовц..."
+    // the official name, in full or as "в/с" / "в/сл". "щодо" is required in front of "військовослужбовц..."
     // because that word is also a rank: "довідка на військовослужбовця Іванова"
     // introduces a person, not this certificate.
-    pattern: /(?:довідк\S*\s+щодо\s+(?:військовослужбовц\S*|в\s*\/\s*с)|(?:довідк\S*\s+)?(?:в\s*\/\s*с\s*)?\(?\s*замість\s+в\s*[./]?\s*к\.?\s*\)?)/giu,
+    pattern: /(?:довідк\S*\s+щодо\s+(?:військовослужбовц\S*|в\s*\/\s*с(?:л[\p{L}-]*\.?)?(?!\p{L}))|(?:довідк\S*\s+)?(?:в\s*\/\s*с\s*)?\(?\s*замість\s+в\s*[./]?\s*к\.?\s*\)?)/giu,
+  },
+  {
+    code: 'vk',
+    label: 'Довідка щодо військовослужбовця',
+    // "довідка [на] в/сл" is the same certificate -- unless the abbreviation is
+    // only introducing the person another form is for ("довідка на в/сл Іванова
+    // Івана Івановича ф5"), which `introducesSomeone` decides once the people
+    // are known.
+    pattern: /довідк\S*\s+(?:на\s+)?в\s*\/\s*с(?:л[\p{L}-]*\.?)?(?!\p{L})/giu,
+    ambiguous: true,
   },
 ];
 
@@ -119,14 +129,46 @@ export const DEFAULT_FORM_ALIASES = [
  * word is consumed with the form rather than left behind, where its capital
  * letter would look like the start of a name.
  *
- * Only a prefixed number counts. "форми 5, 6 та 12" therefore yields just
- * Форма 5 -- reading the bare numbers too would also read a "2" out of
- * "ф5 і 2 людини", and inventing a certificate is the worse failure.
+ * Only a prefixed number counts, or one listed straight after it -- see
+ * `LIST_TAIL` for how "форму 5 та 12" is told apart from "ф5 і 2 людини".
  */
 const NUMBERED_PATTERNS = [
-  /(?:довідк\S*\s+)?(?<!\p{L})форм\S*\s*[№#]?\s*(\d{1,3})(?!\p{L}|\d)/giu,
+  /(?:довідк\S*\s+)?(?<!\p{L})форм[^\s\d]*\s*[№#]?\s*(\d{1,3})(?!\p{L}|\d)/giu,
   /(?:довідк\S*\s+)?(?<!\p{L})ф\s*[.\-–—№#]?\s*(\d{1,3})(?!\p{L}|\d)/giu,
 ];
+
+/**
+ * The bare numbers that continue a form: the " та 12" of "форму 5 та 12", the
+ * ", 6 та 12" of "форми 5, 6 та 12". Anchored (sticky) at the end of the form.
+ *
+ * A bare number is just as often a count, a unit, a date or a list marker
+ * ("ф5 і 2 людини", "ф5, 3 рота", "ф5, 12.03", "1) ф5, 2) ф6"), and inventing
+ * a certificate is the worse failure. So the list counts only when what follows
+ * it could follow a form -- the end of the line, punctuation, "на"/"для"/a
+ * request word, another form, or a (ranked) name -- and is otherwise ignored
+ * whole. A "." or ")" after a comma-joined number must end the line, because
+ * mid-line it is a list marker.
+ */
+const LIST_JOINER = '(?:(?:,|\\+|(?<!\\p{L})(?:[Аа] також|[Тт]а|[ІіЙй])(?!\\p{L})) *)+';
+const LIST_NUMBER = '[№#]? ?\\d{1,3}(?![\\p{L}\\d])';
+const RANK_WORDS = [
+  ...new Set([...RANKS.flatMap((rank) => rank.split(' ').map(rankStem)), ...RANK_ABBREVIATIONS.keys()]),
+]
+  .map((word) => word.replace('.', ''))
+  .join('|');
+const NAME_START = `(?:[${UPPER}][${LOWER}${APOS}]|[${UPPER}]{4})`;
+const LIST_TAIL = [
+  ' *$',
+  ' *[.)]+ *$',
+  ' *[;!?(](?!\\d)',
+  ' *:(?!\\d)',
+  ` *(?:,|(?:та|і|й)(?!\\p{L}))(?! *${LIST_NUMBER})`,
+  '(?<=(?:та|і|й) *[№#]? ?\\d{1,3})[.)](?!\\d)',
+  ' +[-–—] ',
+  ' +(?:на|для|щодо|будь|прошу|потрібн\\p{L}*|треба)(?!\\p{L})',
+  ` +(?:(?:${RANK_WORDS})[\\p{L}.-]* +){0,2}${NAME_START}`,
+].join('|');
+const NUMBER_LIST = new RegExp(`((?: *${LIST_JOINER}${LIST_NUMBER})+)(?=${LIST_TAIL})`, 'muy');
 
 /**
  * "для вихідного контролю", "для суду" -- why the certificate is needed. Read
@@ -220,6 +262,25 @@ function mask(text, start, end) {
 
 // -------------------------------------------------------------------- forms
 
+/** The forms listed by bare number after the one spanning `start`..`end`. */
+function listedAfter(text, start, end) {
+  NUMBER_LIST.lastIndex = end;
+  const list = NUMBER_LIST.exec(text)?.[1] ?? '';
+  return [...list.matchAll(/\d+/gu)].map((match) => {
+    const number = String(Number(match[0]));
+    const at = end + match.index;
+    return {
+      code: `f${number}`,
+      label: `Форма ${number}`,
+      number,
+      raw: match[0],
+      start: at,
+      end: at + match[0].length,
+      listStart: start,
+    };
+  });
+}
+
 /**
  * Every certificate mentioned, in the order it appears. Overlapping matches
  * are resolved in favour of the earlier one (and, for equal starts, the
@@ -234,6 +295,7 @@ export function findForms(text, aliases = DEFAULT_FORM_ALIASES) {
       candidates.push({
         code: alias.code,
         label: alias.label,
+        ambiguous: alias.ambiguous ?? false,
         number: null,
         raw: match[0].trim(),
         start: match.index,
@@ -253,6 +315,7 @@ export function findForms(text, aliases = DEFAULT_FORM_ALIASES) {
         start: match.index,
         end: match.index + match[0].length,
       });
+      candidates.push(...listedAfter(text, match.index, match.index + match[0].length));
     }
   }
 
@@ -269,7 +332,10 @@ export function findForms(text, aliases = DEFAULT_FORM_ALIASES) {
     label: form.label,
     number: form.number,
     raw: form.raw,
+    ambiguous: form.ambiguous ?? false,
     index: form.start,
+    // Where the list it was written in begins: "форму 5 та 12" is one mention.
+    listStart: form.listStart ?? form.start,
     line: lineOf(form.start),
   }));
 }
@@ -457,8 +523,35 @@ function cleanPurpose(text) {
   return text
     .replace(/\s+/gu, ' ')
     .trim()
-    .replace(/\s+(на|для|у|в)$/iu, '')
+    .replace(/(?:\s+(?:на|для|у|в|і|й|та))+$/iu, '')
     .trim();
+}
+
+/**
+ * Whether an ambiguous form ("довідка на в/сл") is not a certificate at all but
+ * the words in front of the person -- or the form -- actually asked about.
+ * Standing right before a name settles nothing on its own, since "довідка на
+ * в/сл Іванов Іван Іванович" is the whole request; it takes another form for
+ * that same person. One listed just before it ("ф5 та довідка на в/сл Іванов")
+ * makes it a list of two certificates instead.
+ */
+function introducesSomeone(form, forms, people, text) {
+  const end = form.index + form.raw.length;
+  const others = forms.filter((other) => other.code !== form.code);
+  const adjoins = (index) => index >= end && /^ *$/u.test(text.slice(end, index));
+
+  if (others.some((other) => adjoins(other.index))) return true;
+  const person = people.find((candidate) => adjoins(candidate.spanStart));
+  if (!person) return false;
+  const listed = others.some(
+    (other) =>
+      other.index < form.index &&
+      /^\s*(?:(?:,|\+|а також|та|і|й)\s*)+$/iu.test(text.slice(other.index + other.raw.length, form.index))
+  );
+  if (listed) return false;
+  return people.length === 1
+    ? others.length > 0
+    : others.some((other) => other.segment === person.segment);
 }
 
 function uniqueForms(forms) {
@@ -490,16 +583,18 @@ export function parseRequests(input, options = {}) {
   const segmentOf = segmentIndexer(text);
   const clauseOf = clauseIndexer(text);
 
-  const forms = findForms(text, aliases);
-  for (const form of forms) {
-    form.segment = segmentOf(form.index);
+  const mentioned = findForms(text, aliases);
+  for (const form of mentioned) {
+    // A listed number goes wherever the form it continues does: in "Іванов
+    // форму 5 та 12, Петренко ф6" the 12 is Іванов's.
+    form.segment = segmentOf(form.listStart);
     form.clause = clauseOf(form.index);
   }
 
   // Take the forms out of the way before looking for names: "Довідка" and
   // "Форма" are capitalized words that would otherwise start a name run.
   let residue = text;
-  for (const form of forms) residue = mask(residue, form.index, form.index + form.raw.length);
+  for (const form of mentioned) residue = mask(residue, form.index, form.index + form.raw.length);
 
   // A parenthetical is a note about the person on that line ("(для
   // пенсійного)"), never part of their name.
@@ -524,12 +619,16 @@ export function parseRequests(input, options = {}) {
   // are written ("<forms> на <person>"), and staying inside the clause is what
   // stops "Костиря потрібно ф12, ф5; Жепяк потрібно ф6" from handing Костиря's
   // ф5 to Жепяк.
-  for (const form of forms) {
+  for (const form of mentioned) {
     if (people.some((person) => person.segment === form.segment)) continue;
     const named = people.filter((person) => person.clause === form.clause);
     const owner = named.find((person) => person.index > form.index) ?? named[named.length - 1];
     if (owner) form.segment = owner.segment;
   }
+
+  const forms = mentioned.filter(
+    (form) => !(form.ambiguous && introducesSomeone(form, mentioned, people, text))
+  );
 
   // The purpose is read with the names masked too, so "для суду на солдат
   // Іванов Іван Іванович" stops at "суду" instead of swallowing the person.
