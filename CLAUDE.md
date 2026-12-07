@@ -658,9 +658,12 @@ from. The mechanics worth knowing before changing it:
 - **A name needs a patronymic or a rank in front of it.** Two capitalized words
   in a row are otherwise "Слава Україні". The patronymic also anchors *where*
   to split a run long enough to hold two names.
-- **Only a prefixed number is a form.** Reading bare numbers would make
-  "ф5 і 2 людини" a request for Форма 2. Precision matters more than recall
-  here: a missed request gets re-asked in the group, an invented one files a
+- **Only a prefixed number is a form, or one listed straight after it.**
+  "форму 5 та 12" is two forms, but "ф5 і 2 людини" is not a request for
+  Форма 2, so the bare numbers count only when what follows them could follow a
+  form (`LIST_TAIL`: end of line, punctuation, "на"/"для", a name) -- otherwise
+  the whole list is ignored. A listed number takes the segment of the form it
+  continues. Precision matters more than recall here: a missed request gets re-asked in the group, an invented one files a
   work package against a real person.
 - **Forms and people are joined by narrowing scope**: the person's own
   clause, then their line, then forms on a line that names nobody (a header),
@@ -698,6 +701,11 @@ from. The mechanics worth knowing before changing it:
   clause does claim it, it speaks only there.
 - `\b` is ASCII-only in JavaScript and never fires next to a Cyrillic letter,
   so every word boundary in this file is a `\p{L}` lookaround.
+
+- **"довідка [на] в/сл" is an `ambiguous` alias.** It is the
+  військовослужбовець certificate, unless it only introduces the person some
+  *other* form is for ("довідка на в/сл Іванова Івана Івановича ф5").
+  `introducesSomeone` drops it in that case, once people and forms are joined.
 
 The rank list and `DEFAULT_FORM_ALIASES` are the extension points -- an
 alias's `label` is the OpenProject option name, not what the group calls it:
