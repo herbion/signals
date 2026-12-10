@@ -193,3 +193,15 @@ test('a created-event OR branch is not suppressed by a state branch true of the 
   const created = processWebhookEvent(db, snapshot());
   assert.equal(wouldSend(rule, created), true);
 });
+
+test('"type is one of" stays quiet when the type moves between two listed types', () => {
+  const tree = {
+    type: 'group',
+    operator: 'AND',
+    children: [{ type: 'condition', field: 'type', operator: 'equals', value: ['Запит', 'Завдання'] }],
+  };
+  const moved = [{ field: 'type', from: { id: 3, name: 'Запит' }, to: { id: 5, name: 'Завдання' }, changed: true }];
+  const entered = [{ field: 'type', from: { id: 7, name: 'Довідка' }, to: { id: 5, name: 'Завдання' }, changed: true }];
+  assert.equal(ruleAlreadyMatched(tree, moved), true, 'already one of them before');
+  assert.equal(ruleAlreadyMatched(tree, entered), false, 'newly became one of them');
+});

@@ -31,10 +31,25 @@ export function validateConditionTree(node, path = 'root') {
     if (node.operator === 'changed_from_to' && node.fromValue === undefined) {
       throw new Error(`${path}: changed_from_to requires fromValue`);
     }
+    validateValueList(node.value, `${path}.value`);
+    validateValueList(node.fromValue, `${path}.fromValue`);
     return;
   }
 
   throw new Error(`${path}: type must be "group" or "condition"`);
+}
+
+/**
+ * A list value means "any of these". An empty list would make `is one of`
+ * match nothing and `is none of` match everything -- never what someone who
+ * removed the last entry meant -- so it is refused rather than stored.
+ */
+function validateValueList(value, path) {
+  if (!Array.isArray(value)) return;
+  if (value.length === 0) throw new Error(`${path}: a list of values must not be empty`);
+  if (value.some((v) => v === null || typeof v === 'object')) {
+    throw new Error(`${path}: a list of values may only hold ids or names`);
+  }
 }
 
 function rowToRule(row) {

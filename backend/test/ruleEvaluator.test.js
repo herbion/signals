@@ -102,3 +102,42 @@ test('is_empty / is_not_empty handle null and relation-shaped values', () => {
     false
   );
 });
+
+// ------------------------------------------------------------ list values ("is one of")
+
+const typeIs = (id, name) => ctx([{ field: 'type', from: null, to: { id, name }, changed: false }]);
+
+test('a list value on equals means "is one of", by id or by name', () => {
+  const byId = { type: 'condition', field: 'type', operator: 'equals', value: ['3', '5'] };
+  const byName = { type: 'condition', field: 'type', operator: 'equals', value: ['Запит', 'завдання'] };
+  assert.equal(evaluateConditionTree(byId, typeIs(3, 'Запит')), true);
+  assert.equal(evaluateConditionTree(byId, typeIs(5, 'Завдання')), true);
+  assert.equal(evaluateConditionTree(byId, typeIs(7, 'Довідка')), false);
+  assert.equal(evaluateConditionTree(byName, typeIs(5, 'Завдання')), true);
+  assert.equal(evaluateConditionTree(byName, typeIs(7, 'Довідка')), false);
+});
+
+test('a list value on not_equals means "is none of"', () => {
+  const tree = { type: 'condition', field: 'type', operator: 'not_equals', value: [3, 5] };
+  assert.equal(evaluateConditionTree(tree, typeIs(3, 'Запит')), false);
+  assert.equal(evaluateConditionTree(tree, typeIs(7, 'Довідка')), true);
+});
+
+test('list values work for transitions too, on either side', () => {
+  const tree = { type: 'condition', field: 'status', operator: 'changed_from_to', fromValue: ['Нова', 'В роботі'], value: ['Здано', 'Відправлено'] };
+  const change = (from, to) => ctx([{ field: 'status', from: { id: 1, name: from }, to: { id: 2, name: to }, changed: true }]);
+  assert.equal(evaluateConditionTree(tree, change('В роботі', 'Відправлено')), true);
+  assert.equal(evaluateConditionTree(tree, change('Нова', 'Скасовано')), false);
+  assert.equal(evaluateConditionTree(tree, change('Закрита', 'Здано')), false);
+
+  const changedTo = { type: 'condition', field: 'status', operator: 'changed_to', value: ['Здано', 'Відправлено'] };
+  assert.equal(evaluateConditionTree(changedTo, change('Нова', 'Здано')), true);
+});
+
+test('saving refuses an empty or malformed list value', async () => {
+  const { validateConditionTree } = await import('../src/rules/rules.repository.js');
+  const cond = (value) => ({ type: 'condition', field: 'type', operator: 'equals', value });
+  assert.doesNotThrow(() => validateConditionTree(cond(['3', 5])));
+  assert.throws(() => validateConditionTree(cond([])), /must not be empty/);
+  assert.throws(() => validateConditionTree(cond([{ id: 3 }])), /only hold ids or names/);
+});

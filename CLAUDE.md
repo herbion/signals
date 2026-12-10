@@ -276,7 +276,18 @@ ConditionRule  = { type: 'condition', field, operator, value?, fromValue? }
 operator: equals | not_equals | any_change | changed_to | changed_from
         | changed_from_to (uses fromValue AND value) | is_empty | is_not_empty
         | event_type_created (ignores `field` entirely)
+value / fromValue: a single id-or-name, or a non-empty array of them
 ```
+
+**A list value means "any of these"** (`matchesAny` in ruleEvaluator.js):
+`equals` with `[9, 1]` is "Type is one of Запит, Завдання", `not_equals` is
+"is none of", and `changed_to` / `changed_from` / both sides of
+`changed_from_to` work the same way -- no separate operators. The editor
+(`ValueListPicker.vue`) stores a scalar while one value is picked and an array
+only from the second on, so every rule saved before lists existed keeps its
+exact shape. `validateConditionTree` refuses an empty list, since `is none of
+[]` would match everything. Edge triggering needs nothing extra: moving from
+one listed type to another was already a match, so it stays quiet.
 
 **Rules are edge-triggered.** `ruleProcessor` evaluates each matching rule a
 second time against the *prior* state (`ruleAlreadyMatched` /
