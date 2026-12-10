@@ -6,6 +6,11 @@
  *   | changed_from_to (uses fromValue AND value) | is_empty | is_not_empty
  *   | event_type_created (ignores `field`)
  *
+ * `value` / `fromValue` may be an array, meaning "any of these": `equals`
+ * becomes "is one of", `not_equals` "is none of", `changed_to` "changed to one
+ * of", and so on. A scalar is the one-element case, so rules stored before
+ * lists existed are unchanged.
+ *
  * Empty group semantics: AND([]) = true, OR([]) = false.
  */
 export function evaluateConditionTree(node, context) {
@@ -33,17 +38,17 @@ function evaluateCondition(condition, context) {
 
   switch (operator) {
     case 'equals':
-      return valuesEqual(entry.to, condition.value);
+      return matchesAny(entry.to, condition.value);
     case 'not_equals':
-      return !valuesEqual(entry.to, condition.value);
+      return !matchesAny(entry.to, condition.value);
     case 'any_change':
       return entry.changed;
     case 'changed_to':
-      return entry.changed && valuesEqual(entry.to, condition.value);
+      return entry.changed && matchesAny(entry.to, condition.value);
     case 'changed_from':
-      return entry.changed && valuesEqual(entry.from, condition.value);
+      return entry.changed && matchesAny(entry.from, condition.value);
     case 'changed_from_to':
-      return entry.changed && valuesEqual(entry.from, condition.fromValue) && valuesEqual(entry.to, condition.value);
+      return entry.changed && matchesAny(entry.from, condition.fromValue) && matchesAny(entry.to, condition.value);
     case 'is_empty':
       return isEmpty(entry.to);
     case 'is_not_empty':
@@ -51,6 +56,12 @@ function evaluateCondition(condition, context) {
     default:
       throw new Error(`Unknown condition operator: ${operator}`);
   }
+}
+
+/** `expected` is a single value or a list of them; a list matches when any entry does. */
+function matchesAny(actual, expected) {
+  if (Array.isArray(expected)) return expected.some((candidate) => valuesEqual(actual, candidate));
+  return valuesEqual(actual, expected);
 }
 
 /**

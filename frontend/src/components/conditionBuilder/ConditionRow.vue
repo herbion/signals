@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import ValueListPicker from './ValueListPicker.vue';
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
@@ -28,6 +29,19 @@ const OPERATORS = [
   { value: 'is_empty', label: 'is empty' },
   { value: 'is_not_empty', label: 'is not empty' },
 ];
+
+// With several values picked, the condition means "any of these" -- say so.
+const LIST_LABELS = {
+  equals: 'is one of',
+  not_equals: 'is none of',
+  changed_to: 'changed to one of',
+  changed_from: 'changed from one of',
+  changed_from_to: 'changed from … to … (any of)',
+};
+const hasList = computed(() => Array.isArray(props.modelValue.value) || Array.isArray(props.modelValue.fromValue));
+function operatorLabel(op) {
+  return (hasList.value && LIST_LABELS[op.value]) || op.label;
+}
 
 const customFieldOptions = computed(() =>
   (props.metadata?.customFields ?? []).map((cf) => ({
@@ -80,24 +94,24 @@ function onFieldChange(event) {
 
     <template v-if="!isEventField">
       <select :value="modelValue.operator" @change="update({ operator: $event.target.value })">
-        <option v-for="op in OPERATORS" :key="op.value" :value="op.value">{{ op.label }}</option>
+        <option v-for="op in OPERATORS" :key="op.value" :value="op.value">{{ operatorLabel(op) }}</option>
       </select>
 
-      <template v-if="modelValue.operator === 'changed_from_to'">
-        <select v-if="metadataOptions" :value="modelValue.fromValue" @change="update({ fromValue: $event.target.value })">
-          <option value="" disabled>from&hellip;</option>
-          <option v-for="opt in metadataOptions" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
-        </select>
-        <input v-else placeholder="from" :value="modelValue.fromValue" @input="update({ fromValue: $event.target.value })" />
-      </template>
+      <ValueListPicker
+        v-if="modelValue.operator === 'changed_from_to'"
+        :model-value="modelValue.fromValue ?? ''"
+        :options="metadataOptions"
+        placeholder="from"
+        @update:model-value="update({ fromValue: $event })"
+      />
 
-      <template v-if="!['is_empty', 'is_not_empty', 'any_change'].includes(modelValue.operator)">
-        <select v-if="metadataOptions" :value="modelValue.value" @change="update({ value: $event.target.value })">
-          <option value="" disabled>value&hellip;</option>
-          <option v-for="opt in metadataOptions" :key="opt.id" :value="opt.id">{{ opt.name }}</option>
-        </select>
-        <input v-else placeholder="value" :value="modelValue.value" @input="update({ value: $event.target.value })" />
-      </template>
+      <ValueListPicker
+        v-if="!['is_empty', 'is_not_empty', 'any_change'].includes(modelValue.operator)"
+        :model-value="modelValue.value ?? ''"
+        :options="metadataOptions"
+        placeholder="value"
+        @update:model-value="update({ value: $event })"
+      />
     </template>
 
     <button class="link-remove" type="button" title="Remove condition" @click="$emit('remove')">&times;</button>
