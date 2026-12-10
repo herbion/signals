@@ -58,6 +58,7 @@ function fromBody(body) {
     actionRecipientRaw,
     actionRecipientDynamicRelation,
     messageTemplate,
+    messageVariants,
     commentTemplate,
     allowedContactIds,
     batchWindowSeconds,
@@ -70,6 +71,9 @@ function fromBody(body) {
     throw new Error(
       'dynamic recipient requires actionRecipientDynamicRelation of "author", "assignee" or a custom field key like "customField21"'
     );
+  }
+  if (messageVariants != null && (!Array.isArray(messageVariants) || messageVariants.some((v) => typeof v !== 'string'))) {
+    throw new Error('messageVariants must be an array of template strings');
   }
   if (allowedContactIds != null && !Array.isArray(allowedContactIds)) {
     throw new Error('allowedContactIds must be an array of contact ids');
@@ -84,6 +88,7 @@ function fromBody(body) {
     actionRecipientRaw,
     actionRecipientDynamicRelation,
     messageTemplate,
+    messageVariants,
     commentTemplate,
     allowedContactIds,
     batchWindowSeconds,

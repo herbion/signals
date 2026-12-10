@@ -44,6 +44,7 @@ function rowToRule(row) {
     enabled: Boolean(row.enabled),
     conditionTree: JSON.parse(row.condition_tree),
     allowed_contact_ids: parseContactIds(row.allowed_contact_ids),
+    message_variants: parseMessageVariants(row.message_variants),
   };
 }
 
@@ -66,9 +67,10 @@ export function create(db, rule) {
       `INSERT INTO rules
          (name, enabled, project_scope, condition_tree, action_recipient_mode,
           action_recipient_contact_id, action_recipient_raw, action_recipient_dynamic_relation,
-          message_template, comment_template, allowed_contact_ids, batch_window_seconds, priority)
+          message_template, message_variants, comment_template, allowed_contact_ids, batch_window_seconds, priority)
        VALUES (@name, @enabled, @projectScope, @conditionTree, @recipientMode,
-               @contactId, @recipientRaw, @dynamicRelation, @messageTemplate, @commentTemplate, @allowedContactIds, @batchWindowSeconds, @priority)`
+               @contactId, @recipientRaw, @dynamicRelation, @messageTemplate, @messageVariants, @commentTemplate,
+               @allowedContactIds, @batchWindowSeconds, @priority)`
     )
     .run({
       name: rule.name,
@@ -80,6 +82,7 @@ export function create(db, rule) {
       recipientRaw: rule.actionRecipientRaw ?? null,
       dynamicRelation: rule.actionRecipientDynamicRelation ?? null,
       messageTemplate: rule.messageTemplate,
+    messageVariants: serializeMessageVariants(rule.messageVariants),
       commentTemplate: blankToNull(rule.commentTemplate),
       allowedContactIds: serializeContactIds(rule.allowedContactIds),
       batchWindowSeconds: normalizeWindow(rule.batchWindowSeconds),
@@ -101,6 +104,7 @@ export function update(db, id, rule) {
        action_recipient_raw = @recipientRaw,
        action_recipient_dynamic_relation = @dynamicRelation,
        message_template = @messageTemplate,
+       message_variants = @messageVariants,
        comment_template = @commentTemplate,
        allowed_contact_ids = @allowedContactIds,
        batch_window_seconds = @batchWindowSeconds,
@@ -118,9 +122,10 @@ export function update(db, id, rule) {
     recipientRaw: rule.actionRecipientRaw ?? null,
     dynamicRelation: rule.actionRecipientDynamicRelation ?? null,
     messageTemplate: rule.messageTemplate,
+    messageVariants: serializeMessageVariants(rule.messageVariants),
     commentTemplate: blankToNull(rule.commentTemplate),
-      allowedContactIds: serializeContactIds(rule.allowedContactIds),
-      batchWindowSeconds: normalizeWindow(rule.batchWindowSeconds),
+    allowedContactIds: serializeContactIds(rule.allowedContactIds),
+    batchWindowSeconds: normalizeWindow(rule.batchWindowSeconds),
     priority: rule.priority ?? 0,
   });
   return getById(db, id);
@@ -149,6 +154,32 @@ function serializeContactIds(ids) {
 
 function normalizeContactIds(ids) {
   return [...new Set(ids.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
+}
+
+/**
+ * `message_variants` is a JSON array of extra full templates, picked from at
+ * random alongside `message_template` on every send. NULL / [] means only
+ * `message_template`. Blank entries are dropped, and a malformed blob reads as
+ * "no variants" -- the rule then still sends its main template rather than
+ * failing.
+ */
+export function parseMessageVariants(value) {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    return Array.isArray(parsed) ? normalizeMessageVariants(parsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+function serializeMessageVariants(variants) {
+  const normalized = normalizeMessageVariants(variants ?? []);
+  return normalized.length ? JSON.stringify(normalized) : null;
+}
+
+function normalizeMessageVariants(variants) {
+  return variants.filter((v) => typeof v === 'string' && v.trim() !== '');
 }
 
 /** Seconds, or null for "use the global grouping window". 0 / blank / junk all mean null. */

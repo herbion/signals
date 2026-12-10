@@ -376,6 +376,19 @@ condition-relevant field changed, so edge triggering keeps the rule quiet.
 `{recipient_name}` (the resolved contact's name) is available to both
 templates.
 
+**Message variants** (`rules.message_variants`, migration `021`): a JSON array
+of extra full templates next to `message_template`. Each send picks one of
+them at random (`pickMessageTemplate` in `ruleProcessor.js`), drawn *before*
+recipient resolution so a failed send logs the same wording a sent one would
+have. `message_template` is still required and is just the first variant, so
+rules without variants behave as before. The repository hands variants out
+parsed with blanks dropped; a malformed blob reads as "no variants". Each
+variant is a whole template, not just an opening line, so every one must
+repeat the `{type}`/`{subject}`/`{url}` lines itself -- the editor's "Add
+another wording" therefore starts from a copy of the main template. Migration
+`021` also seeds ten sarcastic openers onto the rule named "🔍 Notify
+assignee", only while it has no variants yet.
+
 **"Only these contacts"** (`rules.allowed_contact_ids`, also migration `019`)
 is a per-rule limit for trying a rule on real work packages while only test
 contacts can be messaged. NULL / `[]` means anyone. It is checked *after*

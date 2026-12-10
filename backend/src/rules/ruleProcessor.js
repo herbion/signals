@@ -37,12 +37,16 @@ export async function processChangeEvent(db, { snapshot, changeSet, eventType })
     // every later attachment/description/assignee edit.
     if (ruleAlreadyMatched(rule.conditionTree, changeSet, eventType)) continue;
 
+    // One wording per send, drawn before resolution so a failed send logs the
+    // same text a successful one would have carried.
+    const messageTemplate = pickMessageTemplate(rule);
+
     let recipient;
     let recipientName = '';
     try {
       ({ identifier: recipient, name: recipientName } = await resolveRecipientDetails(db, rule, snapshot));
     } catch (err) {
-      const content = renderTemplate(rule.message_template, { ...templateContext, recipient_name: '' });
+      const content = renderTemplate(messageTemplate, { ...templateContext, recipient_name: '' });
       messageLogRepo.insert(db, {
         direction: 'outbound',
         ruleId: rule.id,
@@ -58,7 +62,7 @@ export async function processChangeEvent(db, { snapshot, changeSet, eventType })
     // {recipient_name} is who the rule resolved to -- the contact a
     // "🎯На кого" name was matched to, say -- for the message and the comment.
     const ruleContext = { ...templateContext, recipient_name: recipientName ?? '' };
-    const content = renderTemplate(rule.message_template, ruleContext);
+    const content = renderTemplate(messageTemplate, ruleContext);
 
     // A per-rule "only these contacts" limit, for trying a rule out on real
     // work packages without messaging real requesters. Checked after
@@ -141,6 +145,18 @@ export async function processChangeEvent(db, { snapshot, changeSet, eventType })
     }
     if (sent) await postRuleComment(db, { ruleId: rule.id, workPackageId: snapshot.id, comment });
   }
+}
+
+/**
+ * The template for one send: `message_template` or one of the rule's
+ * `message_variants`, uniformly at random. `random` is injectable for tests.
+ */
+export function pickMessageTemplate(rule, random = Math.random) {
+  const templates = [rule.message_template, ...(rule.message_variants ?? [])].filter(
+    (t) => typeof t === 'string' && t.trim() !== ''
+  );
+  if (!templates.length) return rule.message_template ?? '';
+  return templates[Math.min(templates.length - 1, Math.floor(random() * templates.length))];
 }
 
 /** A reason string when the rule is limited to some contacts and this recipient is not one of them. */

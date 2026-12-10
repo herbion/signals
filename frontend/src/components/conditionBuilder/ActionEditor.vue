@@ -3,8 +3,8 @@ import { computed, ref } from 'vue';
 
 const props = defineProps({
   // { actionRecipientMode, actionRecipientContactId, actionRecipientRaw,
-  //   actionRecipientDynamicRelation, messageTemplate, commentTemplate,
-  //   allowedContactIds, batchWindowSeconds }
+  //   actionRecipientDynamicRelation, messageTemplate, messageVariants,
+  //   commentTemplate, allowedContactIds, batchWindowSeconds }
   modelValue: { type: Object, required: true },
   contacts: { type: Array, default: () => [] },
   // openproject_settings.metadata_cache -- its customFields list is often
@@ -98,8 +98,42 @@ function varLabel(name) {
   return `{${name}}`;
 }
 
+// The message is `messageTemplate` (index 0) plus any number of alternative
+// wordings in `messageVariants`; each send picks one at random. The variable
+// and formatting buttons append to whichever box was focused last.
+const variants = computed(() => props.modelValue.messageVariants ?? []);
+const activeTemplate = ref(0);
+
+function templateAt(index) {
+  return index === 0 ? props.modelValue.messageTemplate ?? '' : variants.value[index - 1] ?? '';
+}
+
+function setTemplateAt(index, text) {
+  if (index === 0) return update({ messageTemplate: text });
+  const next = [...variants.value];
+  next[index - 1] = text;
+  update({ messageVariants: next });
+}
+
+function appendToActive(text) {
+  const index = activeTemplate.value <= variants.value.length ? activeTemplate.value : 0;
+  setTemplateAt(index, `${templateAt(index)}${text}`);
+}
+
+function addVariant() {
+  // Starts as a copy of the main template: usually only the opening line
+  // changes, and the variables underneath should stay the same.
+  update({ messageVariants: [...variants.value, props.modelValue.messageTemplate ?? ''] });
+  activeTemplate.value = variants.value.length + 1;
+}
+
+function removeVariant(index) {
+  update({ messageVariants: variants.value.filter((_, i) => i !== index - 1) });
+  activeTemplate.value = 0;
+}
+
 function insertVariable(name) {
-  update({ messageTemplate: `${props.modelValue.messageTemplate ?? ''}${varLabel(name)}` });
+  appendToActive(varLabel(name));
 }
 
 // Signal's inline markup, rendered only when Settings -> Signal ->
@@ -113,7 +147,7 @@ const FORMATS = [
 ];
 
 function insertFormat({ markup, sample }) {
-  update({ messageTemplate: `${props.modelValue.messageTemplate ?? ''}${markup}${sample}${markup}` });
+  appendToActive(`${markup}${sample}${markup}`);
 }
 </script>
 
@@ -225,10 +259,31 @@ function insertFormat({ markup, sample }) {
       <textarea
         rows="3"
         style="width: 100%"
+        :class="{ 'active-template': variants.length && activeTemplate === 0 }"
         placeholder='e.g. **{type} #{id}** "{subject}" was closed&#10;{url}'
         :value="modelValue.messageTemplate"
+        @focus="activeTemplate = 0"
         @input="update({ messageTemplate: $event.target.value })"
       ></textarea>
+      <div v-for="(variant, i) in variants" :key="i" class="variant">
+        <div class="variant-head">
+          <span>Variant {{ i + 2 }}</span>
+          <button type="button" class="link-btn" @click="removeVariant(i + 1)">Remove</button>
+        </div>
+        <textarea
+          rows="3"
+          style="width: 100%"
+          :class="{ 'active-template': activeTemplate === i + 1 }"
+          :value="variant"
+          @focus="activeTemplate = i + 1"
+          @input="setTemplateAt(i + 1, $event.target.value)"
+        ></textarea>
+      </div>
+      <button type="button" class="var-btn fmt-btn add-variant" @click="addVariant">+ Add another wording</button>
+      <p v-if="variants.length" class="hint">
+        Each message picks one of these <strong>{{ variants.length + 1 }}</strong> wordings at random. Variable and
+        formatting buttons insert into the highlighted one.
+      </p>
       <p class="hint">
         <code>{url}</code> is a direct link to the work package in OpenProject. Formatting markup only renders if
         Settings &rarr; Signal &rarr; <strong>Message formatting</strong> is set to Styled.
@@ -297,5 +352,12 @@ code { background: var(--surface-2); padding: 0.1rem 0.3rem; border-radius: 3px;
 }
 .cf-row { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
 .cf-row > * { flex: 1; }
+.variant { margin-top: 0.5rem; }
+.variant-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.2rem;
+}
+.add-variant { margin-top: 0.5rem; }
+.active-template { outline: 2px solid var(--primary); outline-offset: -1px; }
 .hint { color: var(--text-muted); font-size: 0.8rem; margin: 0.4rem 0 0; }
 </style>

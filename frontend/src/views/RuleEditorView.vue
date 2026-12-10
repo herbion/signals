@@ -27,6 +27,7 @@ const form = ref({
   action_recipient_raw: '',
   action_recipient_dynamic_relation: 'author',
   message_template: '',
+  message_variants: [],
   comment_template: '',
   allowed_contact_ids: [],
   batch_window_seconds: null,
@@ -42,6 +43,7 @@ const actionModel = computed({
     actionRecipientRaw: form.value.action_recipient_raw,
     actionRecipientDynamicRelation: form.value.action_recipient_dynamic_relation,
     messageTemplate: form.value.message_template,
+    messageVariants: form.value.message_variants ?? [],
     commentTemplate: form.value.comment_template,
     allowedContactIds: form.value.allowed_contact_ids ?? [],
     batchWindowSeconds: form.value.batch_window_seconds ?? null,
@@ -52,6 +54,7 @@ const actionModel = computed({
     form.value.action_recipient_raw = v.actionRecipientRaw;
     form.value.action_recipient_dynamic_relation = v.actionRecipientDynamicRelation;
     form.value.message_template = v.messageTemplate;
+    form.value.message_variants = v.messageVariants ?? [];
     form.value.comment_template = v.commentTemplate;
     form.value.allowed_contact_ids = v.allowedContactIds ?? [];
     form.value.batch_window_seconds = v.batchWindowSeconds ?? null;
