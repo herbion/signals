@@ -51,6 +51,7 @@ export function ruleToPayload(rule) {
     actionRecipientRaw: rule.action_recipient_raw,
     actionRecipientDynamicRelation: rule.action_recipient_dynamic_relation,
     messageTemplate: rule.message_template,
+    messageVariants: (rule.message_variants ?? []).filter((v) => String(v ?? '').trim() !== ''),
     commentTemplate: rule.comment_template,
     allowedContactIds: rule.allowed_contact_ids ?? [],
     batchWindowSeconds: rule.batch_window_seconds ?? null,
