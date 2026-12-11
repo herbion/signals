@@ -396,7 +396,10 @@ rules without variants behave as before. The repository hands variants out
 parsed with blanks dropped; a malformed blob reads as "no variants". Each
 variant is a whole template, not just an opening line, so every one must
 repeat the `{type}`/`{subject}`/`{url}` lines itself -- the editor's "Add
-another wording" therefore starts from a copy of the main template. Migration
+another wording" therefore starts from a copy of the main template. The
+editor lists variants folded behind a count, one line (the opener) each, with
+a filter past eight and only one opened into a textarea at a time -- "🔍 Notify
+assignee" carries 50, and one textarea each made the page unusable. Migration
 `021` also seeds ten sarcastic openers onto the rule named "🔍 Notify
 assignee", only while it has no variants yet.
 
