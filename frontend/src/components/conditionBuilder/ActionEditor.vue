@@ -120,15 +120,49 @@ function appendToActive(text) {
   setTemplateAt(index, `${templateAt(index)}${text}`);
 }
 
+// A rule can carry dozens of wordings, so they are listed collapsed: one line
+// each (the opener), with at most one opened into a textarea for editing.
+// The whole list starts folded away behind a count.
+const showVariants = ref(false);
+const openVariant = ref(null); // template index (1-based) of the variant being edited
+const variantFilter = ref('');
+
+function firstLine(text) {
+  return String(text ?? '').split('\n')[0].trim() || '(empty)';
+}
+
+const visibleVariants = computed(() => {
+  const q = variantFilter.value.trim().toLowerCase();
+  return variants.value
+    .map((text, i) => ({ text, index: i + 1 }))
+    .filter(({ text, index }) => index === openVariant.value || !q || text.toLowerCase().includes(q));
+});
+
+function toggleVariant(index) {
+  if (openVariant.value === index) {
+    openVariant.value = null;
+    if (activeTemplate.value === index) activeTemplate.value = 0;
+  } else {
+    openVariant.value = index;
+    activeTemplate.value = index;
+  }
+}
+
 function addVariant() {
   // Starts as a copy of the main template: usually only the opening line
   // changes, and the variables underneath should stay the same.
+  const index = variants.value.length + 1;
   update({ messageVariants: [...variants.value, props.modelValue.messageTemplate ?? ''] });
-  activeTemplate.value = variants.value.length + 1;
+  showVariants.value = true;
+  variantFilter.value = '';
+  openVariant.value = index;
+  activeTemplate.value = index;
 }
 
 function removeVariant(index) {
   update({ messageVariants: variants.value.filter((_, i) => i !== index - 1) });
+  if (openVariant.value === index) openVariant.value = null;
+  else if (openVariant.value > index) openVariant.value -= 1;
   activeTemplate.value = 0;
 }
 
@@ -265,25 +299,45 @@ function insertFormat({ markup, sample }) {
         @focus="activeTemplate = 0"
         @input="update({ messageTemplate: $event.target.value })"
       ></textarea>
-      <div v-for="(variant, i) in variants" :key="i" class="variant">
-        <div class="variant-head">
-          <span>Variant {{ i + 2 }}</span>
-          <button type="button" class="link-btn" @click="removeVariant(i + 1)">Remove</button>
+      <div v-if="variants.length" class="variants">
+        <button type="button" class="variants-toggle" :aria-expanded="showVariants" @click="showVariants = !showVariants">
+          <span class="chevron" :class="{ open: showVariants }">&#9656;</span>
+          {{ variants.length }} other wording{{ variants.length === 1 ? '' : 's' }}
+          <span class="muted-id">&mdash; one of {{ variants.length + 1 }} is picked at random for each message</span>
+        </button>
+
+        <div v-if="showVariants" class="variant-list">
+          <input
+            v-if="variants.length > 8"
+            v-model="variantFilter"
+            class="variant-filter"
+            placeholder="Filter wordings&hellip;"
+          />
+          <div v-for="{ text, index } in visibleVariants" :key="index" class="variant" :class="{ open: openVariant === index }">
+            <div class="variant-row">
+              <button type="button" class="variant-line" :title="text" @click="toggleVariant(index)">
+                <span class="variant-no">{{ index + 1 }}.</span> {{ firstLine(text) }}
+              </button>
+              <button type="button" class="link-btn" @click="toggleVariant(index)">
+                {{ openVariant === index ? 'Done' : 'Edit' }}
+              </button>
+              <button type="button" class="link-btn danger" @click="removeVariant(index)">Remove</button>
+            </div>
+            <textarea
+              v-if="openVariant === index"
+              rows="3"
+              style="width: 100%"
+              :class="{ 'active-template': activeTemplate === index }"
+              :value="text"
+              @focus="activeTemplate = index"
+              @input="setTemplateAt(index, $event.target.value)"
+            ></textarea>
+          </div>
+          <p v-if="!visibleVariants.length" class="hint">No wording matches.</p>
         </div>
-        <textarea
-          rows="3"
-          style="width: 100%"
-          :class="{ 'active-template': activeTemplate === i + 1 }"
-          :value="variant"
-          @focus="activeTemplate = i + 1"
-          @input="setTemplateAt(i + 1, $event.target.value)"
-        ></textarea>
       </div>
       <button type="button" class="var-btn fmt-btn add-variant" @click="addVariant">+ Add another wording</button>
-      <p v-if="variants.length" class="hint">
-        Each message picks one of these <strong>{{ variants.length + 1 }}</strong> wordings at random. Variable and
-        formatting buttons insert into the highlighted one.
-      </p>
+      <p v-if="variants.length" class="hint">Variable and formatting buttons insert into the highlighted box.</p>
       <p class="hint">
         <code>{url}</code> is a direct link to the work package in OpenProject. Formatting markup only renders if
         Settings &rarr; Signal &rarr; <strong>Message formatting</strong> is set to Styled.
@@ -352,11 +406,30 @@ code { background: var(--surface-2); padding: 0.1rem 0.3rem; border-radius: 3px;
 }
 .cf-row { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
 .cf-row > * { flex: 1; }
-.variant { margin-top: 0.5rem; }
-.variant-head {
-  display: flex; justify-content: space-between; align-items: baseline;
-  font-size: 0.8rem; color: var(--text-muted); margin-bottom: 0.2rem;
+.variants { margin-top: 0.5rem; }
+.variants-toggle {
+  display: flex; align-items: baseline; gap: 0.4rem; width: 100%; text-align: left; background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: 4px; padding: 0.35rem 0.6rem; cursor: pointer;
+  color: inherit; font: inherit; font-size: 0.85rem;
 }
+.variants-toggle:hover { background: var(--border); }
+.chevron { display: inline-block; transition: transform 0.15s; }
+.chevron.open { transform: rotate(90deg); }
+.variant-list {
+  border: 1px solid var(--border); border-top: none; border-radius: 0 0 4px 4px; padding: 0.4rem 0.5rem;
+  max-height: 22rem; overflow-y: auto;
+}
+.variant-filter { width: 100%; margin-bottom: 0.4rem; }
+.variant { border-radius: 4px; }
+.variant.open { background: var(--surface-2); padding: 0.2rem 0.3rem 0.4rem; margin: 0.2rem 0; }
+.variant-row { display: flex; align-items: center; gap: 0.6rem; min-height: 1.8rem; }
+.variant-line {
+  flex: 1; min-width: 0; text-align: left; background: none; border: none; padding: 0; cursor: pointer;
+  color: inherit; font: inherit; font-size: 0.85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.variant-line:hover { color: var(--primary); }
+.variant-no { color: var(--text-muted); font-size: 0.75rem; }
+.link-btn.danger { color: var(--danger); }
 .add-variant { margin-top: 0.5rem; }
 .active-template { outline: 2px solid var(--primary); outline-offset: -1px; }
 .hint { color: var(--text-muted); font-size: 0.8rem; margin: 0.4rem 0 0; }
