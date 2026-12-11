@@ -64,12 +64,13 @@ export async function processChangeEvent(db, { snapshot, changeSet, eventType })
     const ruleContext = { ...templateContext, recipient_name: recipientName ?? '' };
     const content = renderTemplate(messageTemplate, ruleContext);
 
-    // A per-rule "only these contacts" limit, for trying a rule out on real
-    // work packages without messaging real requesters. Checked after
+    // Per-rule recipient limits: "only these contacts" (for trying a rule out
+    // on real work packages without messaging real requesters) and "never
+    // these contacts" (people who switched this rule off). Checked after
     // resolution, so ambiguity and missing contacts still surface as errors.
     // Logged as 'muted' -- deliberately suppressed, nothing went wrong.
-    const outsideLimit = recipientOutsideLimit(db, rule, recipient);
-    if (outsideLimit) {
+    const skipReason = recipientOutsideLimit(db, rule, recipient) ?? recipientExcluded(db, rule, recipient);
+    if (skipReason) {
       messageLogRepo.insert(db, {
         direction: 'outbound',
         ruleId: rule.id,
@@ -77,7 +78,7 @@ export async function processChangeEvent(db, { snapshot, changeSet, eventType })
         recipient,
         content,
         status: 'muted',
-        errorMessage: outsideLimit,
+        errorMessage: skipReason,
       });
       continue;
     }
@@ -169,6 +170,22 @@ function recipientOutsideLimit(db, rule, recipient) {
     `Not sent: ${recipient} is not among this rule's allowed contacts ` +
     `(${allowed.map((c) => c.name).join(', ') || 'none of the listed contacts exist any more'})`
   );
+}
+
+/**
+ * A reason string when this rule is switched off for the recipient: someone
+ * who does not want this rule's messages but still wants every other rule's
+ * (the contact-wide `muted` flag is for "nothing at all"). Matched on the
+ * Signal identifier like the allow-list, so a contact sharing a number with
+ * an excluded one is excluded too -- it is the same phone.
+ */
+function recipientExcluded(db, rule, recipient) {
+  const excludedIds = rule.excluded_contact_ids ?? [];
+  if (!excludedIds.length) return null;
+  const match = excludedIds
+    .map((id) => contactsRepo.getById(db, id))
+    .find((contact) => contact && contact.signal_identifier === recipient);
+  return match ? `Not sent: ${match.name} has this rule switched off (excluded contacts)` : null;
 }
 
 function matchesProjectScope(rule, snapshot) {

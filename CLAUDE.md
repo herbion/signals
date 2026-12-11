@@ -412,6 +412,18 @@ logged `muted` with the reason in `error_message` (deliberately suppressed,
 not a failure) and gets no comment. The repository hands it out parsed as a
 number array.
 
+**"Never send this rule to"** (`rules.excluded_contact_ids`, migration `022`)
+is the opposite list, and the real-use one: people who switched *this* rule
+off -- an assignee who does not want "🔍 Notify assignee" -- but still want
+every other rule's messages, which the contact-wide `muted` flag would also
+stop. Same shape and same place in `processChangeEvent` as the allow-list
+(`recipientExcluded`): checked after resolution, matched on the Signal
+identifier (so a second contact sharing the number is excluded too), logged
+`muted` with "has this rule switched off" and no comment-back. Both lists use
+`ContactChecklist.vue` in the editor. Contacts are the join to OpenProject
+users (`openproject_user_id`), so "per OpenProject user" means ticking that
+user's synced contact.
+
 The `openproject_user_id` links are populated by **contact sync**
 (`contacts/contactsSync.js`, `POST /api/contacts/sync`): it fetches
 `/api/v3/users` and reads each user's phone from the custom field named in
