@@ -61,6 +61,7 @@ function fromBody(body) {
     messageVariants,
     commentTemplate,
     allowedContactIds,
+    excludedContactIds,
     batchWindowSeconds,
     priority,
   } = body ?? {};
@@ -78,6 +79,9 @@ function fromBody(body) {
   if (allowedContactIds != null && !Array.isArray(allowedContactIds)) {
     throw new Error('allowedContactIds must be an array of contact ids');
   }
+  if (excludedContactIds != null && !Array.isArray(excludedContactIds)) {
+    throw new Error('excludedContactIds must be an array of contact ids');
+  }
   return {
     name,
     enabled: enabled ?? true,
@@ -91,6 +95,7 @@ function fromBody(body) {
     messageVariants,
     commentTemplate,
     allowedContactIds,
+    excludedContactIds,
     batchWindowSeconds,
     priority,
   };

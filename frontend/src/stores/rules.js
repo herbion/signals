@@ -54,6 +54,7 @@ export function ruleToPayload(rule) {
     messageVariants: (rule.message_variants ?? []).filter((v) => String(v ?? '').trim() !== ''),
     commentTemplate: rule.comment_template,
     allowedContactIds: rule.allowed_contact_ids ?? [],
+    excludedContactIds: rule.excluded_contact_ids ?? [],
     batchWindowSeconds: rule.batch_window_seconds ?? null,
     priority: rule.priority,
   };

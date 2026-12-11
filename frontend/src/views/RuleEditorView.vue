@@ -30,6 +30,7 @@ const form = ref({
   message_variants: [],
   comment_template: '',
   allowed_contact_ids: [],
+  excluded_contact_ids: [],
   batch_window_seconds: null,
   priority: 0,
 });
@@ -46,6 +47,7 @@ const actionModel = computed({
     messageVariants: form.value.message_variants ?? [],
     commentTemplate: form.value.comment_template,
     allowedContactIds: form.value.allowed_contact_ids ?? [],
+    excludedContactIds: form.value.excluded_contact_ids ?? [],
     batchWindowSeconds: form.value.batch_window_seconds ?? null,
   }),
   set: (v) => {
@@ -57,6 +59,7 @@ const actionModel = computed({
     form.value.message_variants = v.messageVariants ?? [];
     form.value.comment_template = v.commentTemplate;
     form.value.allowed_contact_ids = v.allowedContactIds ?? [];
+    form.value.excluded_contact_ids = v.excludedContactIds ?? [];
     form.value.batch_window_seconds = v.batchWindowSeconds ?? null;
   },
 });

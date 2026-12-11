@@ -1,0 +1,13 @@
+-- Migration 022: a per-rule "never send to these people" list.
+--
+-- "🔍 Notify assignee" pings whoever a work package is assigned to, and some
+-- assignees do not want it -- while still wanting every other rule's
+-- messages, so the contact-wide `muted` switch (migration 006) is too blunt.
+-- `allowed_contact_ids` (migration 019) is the opposite shape: an allow-list
+-- for testing, where everyone not listed is skipped.
+--
+-- A JSON array of contact ids; NULL / [] excludes nobody. Checked after the
+-- recipient is resolved, against the excluded contacts' Signal identifiers,
+-- exactly like the allow-list; an excluded recipient is logged 'muted' with
+-- the reason and gets no comment-back.
+ALTER TABLE rules ADD COLUMN excluded_contact_ids TEXT;

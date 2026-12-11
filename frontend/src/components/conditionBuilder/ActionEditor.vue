@@ -1,10 +1,11 @@
 <script setup>
 import { computed, ref } from 'vue';
+import ContactChecklist from './ContactChecklist.vue';
 
 const props = defineProps({
   // { actionRecipientMode, actionRecipientContactId, actionRecipientRaw,
   //   actionRecipientDynamicRelation, messageTemplate, messageVariants,
-  //   commentTemplate, allowedContactIds, batchWindowSeconds }
+  //   commentTemplate, allowedContactIds, excludedContactIds, batchWindowSeconds }
   modelValue: { type: Object, required: true },
   contacts: { type: Array, default: () => [] },
   // openproject_settings.metadata_cache -- its customFields list is often
@@ -47,24 +48,10 @@ function onCustomFieldKeyInput(value) {
   update({ actionRecipientDynamicRelation: key || 'customField' });
 }
 
-// "Only these contacts" -- a testing limit. Individuals only: a group is
-// never what a person-resolving rule resolves to.
+// "Never these contacts": people who switched this rule off but still want
+// every other rule's messages. "Only these contacts": a testing limit.
 const allowedIds = computed(() => props.modelValue.allowedContactIds ?? []);
-const allowFilter = ref('');
-const people = computed(() => props.contacts.filter((c) => c.type !== 'group'));
-const visiblePeople = computed(() => {
-  const q = allowFilter.value.trim().toLowerCase();
-  return people.value.filter(
-    (c) => allowedIds.value.includes(c.id) || !q || `${c.name} ${c.signal_identifier}`.toLowerCase().includes(q)
-  );
-});
-
-function toggleAllowed(id, checked) {
-  const next = new Set(allowedIds.value);
-  if (checked) next.add(id);
-  else next.delete(id);
-  update({ allowedContactIds: [...next] });
-}
+const excludedIds = computed(() => props.modelValue.excludedContactIds ?? []);
 
 // Edited in minutes, stored in seconds; blank / 0 = the global grouping window.
 const batchMinutes = computed(() => {
@@ -249,20 +236,30 @@ function insertFormat({ markup, sample }) {
     </div>
 
     <div class="field">
+      <label>Never send this rule to (optional)</label>
+      <ContactChecklist
+        :model-value="excludedIds"
+        :contacts="contacts"
+        @update:model-value="update({ excludedContactIds: $event })"
+      />
+      <p class="hint">
+        <template v-if="excludedIds.length">
+          Switched off for <strong>{{ excludedIds.length }}</strong> contact(s). When the rule resolves to one of them it
+          sends nothing and posts no comment, and the message log shows it as <em>muted</em> with the reason. Their other
+          rules still reach them &mdash; to silence a person everywhere, mute them on the Contacts screen instead.
+          <button type="button" class="link-btn" @click="update({ excludedContactIds: [] })">Clear</button>
+        </template>
+        <template v-else>Tick people who should not get this rule's messages, e.g. assignees who opted out.</template>
+      </p>
+    </div>
+
+    <div class="field">
       <label>Only send to these contacts (optional, for testing)</label>
-      <input v-model="allowFilter" placeholder="Filter contacts&hellip;" style="width: 100%" />
-      <div class="allow-list">
-        <label v-for="c in visiblePeople" :key="c.id" class="allow-item">
-          <input
-            type="checkbox"
-            style="width: auto"
-            :checked="allowedIds.includes(c.id)"
-            @change="toggleAllowed(c.id, $event.target.checked)"
-          />
-          {{ c.name }} <span class="muted-id">{{ c.signal_identifier }}</span>
-        </label>
-        <p v-if="!visiblePeople.length" class="hint">No contacts match.</p>
-      </div>
+      <ContactChecklist
+        :model-value="allowedIds"
+        :contacts="contacts"
+        @update:model-value="update({ allowedContactIds: $event })"
+      />
       <p class="hint">
         <template v-if="allowedIds.length">
           Limited to <strong>{{ allowedIds.length }}</strong> contact(s). Anyone else the rule resolves to is logged as
@@ -394,11 +391,6 @@ function insertFormat({ markup, sample }) {
 .var-btn:hover { background: var(--border); }
 .fmt-btn { font-family: inherit; }
 code { background: var(--surface-2); padding: 0.1rem 0.3rem; border-radius: 3px; font-size: 0.75rem; }
-.allow-list {
-  max-height: 11rem; overflow-y: auto; border: 1px solid var(--border); border-radius: 4px;
-  padding: 0.3rem 0.5rem; margin-top: 0.4rem; background: var(--surface);
-}
-.allow-item { display: flex; align-items: center; gap: 0.4rem; font-weight: normal; margin: 0.15rem 0; }
 .muted-id { color: var(--text-muted); font-size: 0.75rem; font-family: monospace; }
 .link-btn {
   background: none; border: none; padding: 0; color: var(--primary); text-decoration: underline;
