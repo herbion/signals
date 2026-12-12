@@ -2,9 +2,9 @@ export function insert(db, entry) {
   db.prepare(
     `INSERT INTO message_log
        (direction, rule_id, work_package_id, recipient, sender, content, status, error_message, raw_payload,
-        batch_window_seconds, pending_comment)
+        batch_window_seconds, pending_comment, batch_content, batch_opener)
      VALUES (@direction, @ruleId, @workPackageId, @recipient, @sender, @content, @status, @errorMessage, @rawPayload,
-             @batchWindowSeconds, @pendingComment)`
+             @batchWindowSeconds, @pendingComment, @batchContent, @batchOpener)`
   ).run({
     direction: entry.direction,
     ruleId: entry.ruleId ?? null,
@@ -17,6 +17,8 @@ export function insert(db, entry) {
     rawPayload: entry.rawPayload ? JSON.stringify(entry.rawPayload) : null,
     batchWindowSeconds: entry.batchWindowSeconds ?? null,
     pendingComment: entry.pendingComment ?? null,
+    batchContent: entry.batchContent ?? null,
+    batchOpener: entry.batchOpener ?? null,
   });
 }
 

@@ -264,6 +264,18 @@ setTimeout loop like the receive poller, 5s tick) flushes them.
   its own window -- then everything queued for them goes together, so a
   long-window message leaves early rather than as a second ping. A rule with
   a window queues even when `grouping_enabled` is off.
+- **One opening line per rule, not one per item.** With message variants every
+  item of a batch used to carry its own joke. Two or more rows of one rule are
+  now listed under a single opener (the first one any of them drew), each item
+  worded by the main template: `📬 3 updates` / `⏳ Пісок…:` / `✅ Ваша
+  довідка … → Готова` / …. `rules/batchWording.js` finds the opener as
+  whatever a variant has before the text it shares with `message_template`
+  (case ignored), so there is nothing to configure. `ruleProcessor` renders
+  both halves at queue time into `message_log.batch_content` / `batch_opener`
+  (migration `023`), because the dispatcher has no template context. A variant
+  that keeps a `{variable}` outside the shared text cannot be split safely and
+  is sent whole, as is a rule's only row in a batch. `message_log.content`
+  still holds the wording the row drew, not the batched form.
 - The dispatcher ignores `grouping_enabled` when flushing, so switching the
   setting off doesn't strand rows already queued. It also drains whatever a
   restart left pending, since the queue is in SQLite rather than memory.

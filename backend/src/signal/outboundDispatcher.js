@@ -9,12 +9,37 @@ const TICK_MS = 5000;
  * Combines the queued messages for one recipient into a single Signal
  * message. A lone message is sent exactly as its rule rendered it -- no
  * header -- so single notifications look no different than before batching.
+ * `count` is how many updates the header announces, when `contents` also
+ * holds opening lines that are not updates themselves (see `batchParts`).
  */
-export function buildBatchMessage(contents, { textMode } = {}) {
+export function buildBatchMessage(contents, { textMode, count = contents.length } = {}) {
   if (contents.length === 1) return contents[0];
-  const heading = `${contents.length} updates`;
+  const heading = `${count} updates`;
   const header = textMode === 'styled' ? `📬 **${heading}**` : `📬 ${heading}`;
   return [header, ...contents].join('\n\n');
+}
+
+/**
+ * What each queued row contributes to the message, in order. Several rows of
+ * one rule are listed together under a single opening line -- the first one
+ * any of them drew -- instead of each repeating a joke of its own
+ * (rules/batchWording.js). A rule's only row keeps its full wording, and so
+ * does a row that could not be split.
+ */
+export function batchParts(rows) {
+  const byRule = new Map();
+  for (const row of rows) {
+    const key = row.rule_id ?? `row-${row.id}`;
+    if (!byRule.has(key)) byRule.set(key, []);
+    byRule.get(key).push(row);
+  }
+
+  return [...byRule.values()].flatMap((group) => {
+    if (group.length === 1) return [group[0].content];
+    const opener = group.find((row) => row.batch_content && row.batch_opener)?.batch_opener;
+    const items = group.map((row) => row.batch_content ?? row.content);
+    return opener ? [opener, ...items] : items;
+  });
 }
 
 /**
@@ -66,12 +91,12 @@ export async function dispatchDueBatches(db) {
 
     const rows = db
       .prepare(
-        'SELECT id, content, rule_id, work_package_id, pending_comment FROM message_log WHERE batch_id = ? ORDER BY id ASC'
+        'SELECT id, content, batch_content, batch_opener, rule_id, work_package_id, pending_comment FROM message_log WHERE batch_id = ? ORDER BY id ASC'
       )
       .all(batchId);
     if (rows.length === 0) continue;
 
-    const message = buildBatchMessage(rows.map((r) => r.content), { textMode: settings.text_mode });
+    const message = buildBatchMessage(batchParts(rows), { textMode: settings.text_mode, count: rows.length });
 
     try {
       await sendMessage(db, { recipient, message });

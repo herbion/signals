@@ -6,6 +6,7 @@ import { buildTemplateContext, renderTemplate } from './templateRenderer.js';
 import { sendMessage } from '../signal/signalSender.js';
 import { matchContactByName } from '../contacts/contactNameMatch.js';
 import { postRuleComment } from './commentBack.js';
+import { splitForBatch } from './batchWording.js';
 import { fetchWorkPackage } from '../openproject/openprojectClient.js';
 import { normalizeWebhookPayload } from '../webhooks/payloadNormalizer.js';
 import * as stateCacheRepo from '../diff/stateCache.repository.js';
@@ -108,6 +109,8 @@ export async function processChangeEvent(db, { snapshot, changeSet, eventType })
     // be posted when the batch is really sent rather than now.
     const ruleWindow = ruleBatchWindow(rule);
     if (grouping || ruleWindow !== null) {
+      // Used only if the row ends up sharing a message with others of its rule.
+      const batch = splitForBatch(rule, messageTemplate);
       messageLogRepo.insert(db, {
         direction: 'outbound',
         ruleId: rule.id,
@@ -117,6 +120,8 @@ export async function processChangeEvent(db, { snapshot, changeSet, eventType })
         status: 'pending',
         batchWindowSeconds: ruleWindow,
         pendingComment: comment,
+        batchContent: batch && renderTemplate(batch.content, ruleContext),
+        batchOpener: batch?.opener,
       });
       continue;
     }
