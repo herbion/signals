@@ -30,7 +30,7 @@ export function splitForBatch(rule, template) {
 }
 
 function splitVariant(main, variant) {
-  const shared = longestSharedText(main, variant);
+  const shared = dropSharedLineEnding(main, longestSharedText(main, variant));
   if (!shared) return null;
 
   const sharedInMain = main.slice(shared.mainStart, shared.mainStart + shared.length);
@@ -50,6 +50,23 @@ function splitVariant(main, variant) {
     mainOpener: main.slice(0, lineStart).trim() || null,
     content: main.slice(lineStart),
   };
+}
+
+/**
+ * Two opening lines can happen to end alike ("…ще більше роботи" / "…багато
+ * роботи"), which makes that word look like the start of the shared text.
+ * When the shared text begins partway through a line and carries on past it,
+ * it really begins at the line break -- unless that line end holds a variable,
+ * which makes it part of the item.
+ */
+function dropSharedLineEnding(main, shared) {
+  if (!shared) return null;
+  const { mainStart, variantStart, length } = shared;
+  const text = main.slice(mainStart, mainStart + length);
+  const lineBreak = text.indexOf('\n');
+  const startsLine = mainStart === 0 || main[mainStart - 1] === '\n';
+  if (lineBreak <= 0 || startsLine || text.slice(0, lineBreak).match(VARIABLE)) return shared;
+  return { mainStart: mainStart + lineBreak, variantStart: variantStart + lineBreak, length: length - lineBreak };
 }
 
 /** Longest common substring, ignoring case ("Ваша" / "ваша") and cut at whole words. */

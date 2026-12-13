@@ -270,7 +270,8 @@ setTimeout loop like the receive poller, 5s tick) flushes them.
   worded by the main template: `📬 3 updates` / `⏳ Пісок…:` / `✅ Ваша
   довідка … → Готова` / …. `rules/batchWording.js` finds the opener as
   whatever a variant has before the text it shares with `message_template`
-  (case ignored), so there is nothing to configure. `ruleProcessor` renders
+  (case ignored), so there is nothing to configure; two opening lines that
+  merely end in the same word are still cut at the line break. `ruleProcessor` renders
   both halves at queue time into `message_log.batch_content` / `batch_opener`
   (migration `023`), because the dispatcher has no template context. A variant
   that keeps a `{variable}` outside the shared text cannot be split safely and
