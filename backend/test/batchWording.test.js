@@ -34,6 +34,17 @@ test('a main template with its own opening line loses it in the item', () => {
   assert.deepEqual(splitForBatch(rule, main), { opener: '🎉 Вітаю', content });
 });
 
+test('opening lines that end in the same word are still cut at the line break', () => {
+  const main = `🎉 Для Вас знайшлося ще більше роботи${TASK}`;
+  assert.deepEqual(split(main, `🎷 Трохи джазу, багато роботи${TASK}`), {
+    opener: '🎷 Трохи джазу, багато роботи',
+    mainOpener: '🎉 Для Вас знайшлося ще більше роботи',
+    content: TASK.trimStart(),
+  });
+  // A line end holding a variable belongs to the item, so it stays.
+  assert.equal(split('✅ Готово: {subject}\n{url}', '🎷 Ура! Готово: {subject}\n{url}').content, '✅ Готово: {subject}\n{url}');
+});
+
 test('nothing is split when a variable would be lost, or without variants', () => {
   assert.equal(split('✅ {subject} готово', '🎉 {assignee}, тримайте: {subject} готово'), null);
   assert.equal(split('✅ {subject} готово', '🎉 {subject} готово, див. {url}'), null);
